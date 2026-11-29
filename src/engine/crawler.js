@@ -146,6 +146,21 @@ function validateTargetUrl(targetUrl, systemConfig = DEFAULT_SYSTEM_CONFIG, base
     );
   }
 
+  const effectivePort = parsed.port ? Number(parsed.port) : parsed.protocol === 'https:' ? 443 : 80;
+  const allowedPorts =
+    Array.isArray(config.allowedPorts) && config.allowedPorts.length > 0
+      ? config.allowedPorts.map((p) => Number(p)).filter((p) => Number.isInteger(p) && p > 0)
+      : DEFAULT_SYSTEM_CONFIG.allowedPorts;
+
+  if (!allowedPorts.includes(effectivePort)) {
+    throw new AppError(
+      ERROR_CODES.ERR_ALLOWLIST_DENIED,
+      `Target port ${effectivePort} on "${hostname}" is not in allowedPorts (${allowedPorts.join(', ')}).`,
+      403,
+      { targetUrl, hostname, port: effectivePort, allowedPorts }
+    );
+  }
+
   return {
     parsedUrl: parsed,
     normalizedUrl: parsed.toString(),
@@ -239,7 +254,7 @@ async function crawlTarget(params = {}, systemConfig = DEFAULT_SYSTEM_CONFIG) {
     let response;
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
       try {
         response = await fetch(normalizedUrl, {
           method: 'GET',
@@ -467,6 +482,14 @@ async function crawlTarget(params = {}, systemConfig = DEFAULT_SYSTEM_CONFIG) {
       message: `Target host ${parsedUrl.host} verified against local allowlist (${(config.allowlist || []).join(', ')}).`,
     },
   ];
+
+  if (httpStatus >= 300 && httpStatus < 400) {
+    evidence.push({
+      code: 'CRAWL-REDIRECT-NOT-FOLLOWED',
+      severity: 'MEDIUM',
+      message: `Target returned HTTP ${httpStatus} redirect; automatic redirect following is disabled across trust boundaries.`,
+    });
+  }
 
   if (externalScripts.length > 0) {
     const thirdPartyScripts = externalScripts.filter((u) => {

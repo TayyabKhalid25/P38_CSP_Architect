@@ -186,6 +186,21 @@ router.put(
 
       const updatedConfig = repo.updateSystemConfig(normalizedBody, req.user.username);
 
+      const ruleChanges = {};
+      for (const [ruleId, afterRule] of Object.entries(updatedConfig.rules || {})) {
+        const beforeRule = beforeConfig.rules?.[ruleId];
+        if (
+          !beforeRule ||
+          beforeRule.enabled !== afterRule.enabled ||
+          beforeRule.weight !== afterRule.weight
+        ) {
+          ruleChanges[ruleId] = {
+            before: beforeRule ? { enabled: beforeRule.enabled, weight: beforeRule.weight } : null,
+            after: { enabled: afterRule.enabled, weight: afterRule.weight },
+          };
+        }
+      }
+
       repo.appendAuditLog({
         actorUsername: req.user.username,
         actorRole: req.user.role,
@@ -196,14 +211,17 @@ router.put(
         details: {
           before: {
             allowlist: beforeConfig.allowlist,
+            allowedPorts: beforeConfig.allowedPorts,
             passScoreThreshold: beforeConfig.passScoreThreshold,
             criticalWarningThreshold: beforeConfig.criticalWarningThreshold,
           },
           after: {
             allowlist: updatedConfig.allowlist,
+            allowedPorts: updatedConfig.allowedPorts,
             passScoreThreshold: updatedConfig.passScoreThreshold,
             criticalWarningThreshold: updatedConfig.criticalWarningThreshold,
           },
+          ruleChanges,
         },
       });
 

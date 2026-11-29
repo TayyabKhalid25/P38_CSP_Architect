@@ -3,7 +3,6 @@
 /**
  * Automated Evaluation Suite: Mandatory Test Cases T1 through T6 + Baseline
  * Proposal 38 — CSP Architect: Browser Security Header Workbench
- * Owner: Tayyab Khalid (QA, Automation & Documentation Lead)
  */
 
 const { describe, it, before, after } = require('node:test');
@@ -398,10 +397,11 @@ describe('CSP Architect — Mandatory Evaluation Suite (Baseline & T1–T6)', ()
     );
   });
 
-  it('T6 (Allowlist & SSRF Enforcement): rejects unapproved external targets with 403 ERR_ALLOWLIST_DENIED and logs DENIED in audit_logs', async () => {
+  it('T6 (Allowlist & SSRF Enforcement): rejects unapproved external targets and unlisted TCP ports with 403 ERR_ALLOWLIST_DENIED and logs DENIED in audit_logs', async () => {
     const forbiddenTargets = [
       'https://evil.example.com/attack',
       'http://169.254.169.254/latest/meta-data',
+      'http://localhost:6379/redis-probe',
     ];
 
     for (const badUrl of forbiddenTargets) {
@@ -427,12 +427,51 @@ describe('CSP Architect — Mandatory Evaluation Suite (Baseline & T1–T6)', ()
         (log) =>
           String(log.details_json || log.resource).includes('evil.example.com') ||
           String(log.details_json || log.resource).includes('169.254.169.254') ||
+          String(log.details_json || log.resource).includes('6379') ||
           String(log.action).includes('ALLOWLIST') ||
           String(log.action).includes('PIPELINE') ||
           String(log.action).includes('CRAWL')
       ),
       'Audit log must record DENIED event for unapproved external target URL'
     );
+  });
+
+  it('Pipeline Options & W3C CSP Report Validation: honors nonce/framing options and validates POST /api/engine/csp-report payloads', async () => {
+    const pipeRes = await request(baseUrl)
+      .post('/api/engine/run-pipeline')
+      .set('Cookie', operatorAuth.cookieHeader)
+      .set('X-CSRF-Token', operatorAuth.csrfToken)
+      .send({
+        targetUrl: `${baseUrl}/fixtures/t2-inline`,
+        options: { mode: 'nonce', allowFramingSelf: true },
+      });
+
+    assert.equal(pipeRes.status, 200);
+    const stages = extractStages(pipeRes.body);
+    assert.equal(stages.cspBuild.mode, 'nonce');
+    assert.ok(stages.cspBuild.cspHeaderString.includes("'nonce-"));
+    assert.ok(stages.cspBuild.cspHeaderString.includes("frame-ancestors 'self'"));
+
+    const validReportRes = await request(baseUrl)
+      .post('/api/engine/csp-report')
+      .set('Content-Type', 'application/csp-report')
+      .send({
+        'csp-report': {
+          'document-uri': `${baseUrl}/fixtures/sandbox-frame`,
+          'violated-directive': 'script-src-elem',
+          'blocked-uri': 'inline',
+          disposition: 'report',
+        },
+      });
+    assert.equal(validReportRes.status, 201);
+    assert.equal(validReportRes.body.ok, true);
+
+    const invalidReportRes = await request(baseUrl)
+      .post('/api/engine/csp-report')
+      .set('Content-Type', 'application/json')
+      .send({});
+    assert.equal(invalidReportRes.status, 400);
+    assert.equal(invalidReportRes.body.error.code, ERROR_CODES.ERR_VALIDATION_FAILED);
   });
 
   it('Evaluation Suite Runner (POST /api/engine/evaluate-suite): achieves 100% Rule Coverage, 0% FP Rate, and 0% FN Rate', async () => {

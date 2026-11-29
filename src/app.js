@@ -6,26 +6,12 @@ const cookieParser = require('cookie-parser');
 const { initDb } = require('./db/database');
 const { attachSession, errorHandler } = require('./middleware/security');
 const { ERROR_CODES } = require('./contracts/schemas');
-
-/**
- * Safely requires an Express router module if present on the current branch/worktree.
- * @param {string} modulePath
- * @returns {import('express').Router|null}
- */
-function safeRequireRouter(modulePath) {
-  try {
-    const mod = require(modulePath);
-    if (typeof mod === 'function') return mod;
-    if (mod && typeof mod.router === 'function') return mod.router;
-    if (mod && typeof mod.createRouter === 'function') return mod.createRouter();
-    return null;
-  } catch (err) {
-    if (err && err.code === 'MODULE_NOT_FOUND') {
-      return null;
-    }
-    throw err;
-  }
-}
+const fixturesRouter = require('./fixtures/fixturesRouter');
+const authRouter = require('./routes/auth');
+const adminRouter = require('./routes/admin');
+const auditRouter = require('./routes/audit');
+const engineRouter = require('./routes/engine');
+const reportsRouter = require('./routes/reports');
 
 /**
  * Creates and configures the Express application instance.
@@ -38,6 +24,10 @@ function createApp() {
   app.disable('x-powered-by');
 
   app.use((_req, res, next) => {
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+    );
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -66,35 +56,12 @@ function createApp() {
     });
   });
 
-  const fixturesRouter = safeRequireRouter('./fixtures/fixturesRouter');
-  if (fixturesRouter) {
-    app.use('/fixtures', fixturesRouter);
-  }
-
-  const authRouter = safeRequireRouter('./routes/auth');
-  if (authRouter) {
-    app.use('/api/auth', authRouter);
-  }
-
-  const adminRouter = safeRequireRouter('./routes/admin');
-  if (adminRouter) {
-    app.use('/api/admin', adminRouter);
-  }
-
-  const auditRouter = safeRequireRouter('./routes/audit');
-  if (auditRouter) {
-    app.use('/api/audit', auditRouter);
-  }
-
-  const engineRouter = safeRequireRouter('./routes/engine');
-  if (engineRouter) {
-    app.use('/api/engine', engineRouter);
-  }
-
-  const reportsRouter = safeRequireRouter('./routes/reports');
-  if (reportsRouter) {
-    app.use('/api/reports', reportsRouter);
-  }
+  app.use('/fixtures', fixturesRouter);
+  app.use('/api/auth', authRouter);
+  app.use('/api/admin', adminRouter);
+  app.use('/api/audit', auditRouter);
+  app.use('/api/engine', engineRouter);
+  app.use('/api/reports', reportsRouter);
 
   app.use('/api', (req, res) => {
     res.status(404).json({

@@ -5,17 +5,24 @@ const { ERROR_CODES, AppError, redactSensitiveData } = require('../contracts/sch
 
 const rateLimitStore = new Map();
 
+const LOOPBACK_ADDRS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
 /**
- * Extracts a normalized client IP address from the Express request.
+ * Extracts a normalized client IP address, trusting X-Forwarded-For only from loopback sockets.
  * @param {import('express').Request} req
  * @returns {string}
  */
 function getClientIp(req) {
+  const remoteAddr = req.socket?.remoteAddress || req.ip || '127.0.0.1';
   const forwarded = req.headers?.['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim().length > 0) {
+  if (
+    (!req.socket?.remoteAddress || LOOPBACK_ADDRS.has(remoteAddr)) &&
+    typeof forwarded === 'string' &&
+    forwarded.trim().length > 0
+  ) {
     return forwarded.split(',')[0].trim();
   }
-  return req.ip || req.socket?.remoteAddress || '127.0.0.1';
+  return remoteAddr;
 }
 
 /**

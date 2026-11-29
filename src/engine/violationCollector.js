@@ -7,6 +7,7 @@
  */
 
 const crypto = require('node:crypto');
+const { ERROR_CODES, AppError, redactSensitiveData } = require('../contracts/schemas');
 const { extractOrigin } = require('./crawler');
 const { parseCsp } = require('./headerAnalyzer');
 
@@ -306,6 +307,50 @@ function simulateViolations(crawlResult = {}, cspBuild = {}) {
   };
 }
 
+const RECOGNIZED_REPORT_FIELDS = [
+  'document-uri',
+  'documentURI',
+  'documentUri',
+  'violated-directive',
+  'violatedDirective',
+  'effective-directive',
+  'effectiveDirective',
+  'blocked-uri',
+  'blockedURI',
+  'blockedUri',
+];
+
+/**
+ * Validates an incoming W3C CSP report payload before normalization.
+ * @param {any} payload
+ */
+function validateBrowserReportPayload(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new AppError(
+      ERROR_CODES.ERR_VALIDATION_FAILED,
+      'Invalid W3C CSP report payload: JSON object expected.',
+      400
+    );
+  }
+  const inner =
+    payload['csp-report'] && typeof payload['csp-report'] === 'object' && !Array.isArray(payload['csp-report'])
+      ? payload['csp-report']
+      : payload.body && typeof payload.body === 'object' && !Array.isArray(payload.body)
+        ? payload.body
+        : payload;
+
+  const hasKnownField = RECOGNIZED_REPORT_FIELDS.some(
+    (field) => typeof inner[field] === 'string' && inner[field].trim().length > 0
+  );
+  if (!hasKnownField) {
+    throw new AppError(
+      ERROR_CODES.ERR_VALIDATION_FAILED,
+      'Invalid W3C CSP report payload: missing required directive or URI fields.',
+      400
+    );
+  }
+}
+
 /**
  * Normalizes a real browser W3C CSP violation report (`{ "csp-report": { ... } }` or Reporting API / flat JSON)
  * into a standard database & workbench record.
@@ -315,6 +360,7 @@ function simulateViolations(crawlResult = {}, cspBuild = {}) {
  * @returns {object} Normalized violation report ready for `repo.saveViolationReport`
  */
 function normalizeBrowserReport(payload = {}, runId = null) {
+  validateBrowserReportPayload(payload);
   const rawBody = payload && typeof payload === 'object' ? payload : {};
   const inner =
     rawBody['csp-report'] && typeof rawBody['csp-report'] === 'object'
@@ -324,7 +370,9 @@ function normalizeBrowserReport(payload = {}, runId = null) {
         : rawBody;
 
   const documentUri = String(
-    inner['document-uri'] || inner.documentURI || inner.documentUri || 'http://localhost:3000/fixtures/sandbox-frame'
+    redactSensitiveData(
+      inner['document-uri'] || inner.documentURI || inner.documentUri || 'http://localhost:3000/fixtures/sandbox-frame'
+    )
   ).slice(0, 500);
 
   const violatedDirective = String(
@@ -340,11 +388,11 @@ function normalizeBrowserReport(payload = {}, runId = null) {
   ).slice(0, 200);
 
   const blockedUri = String(
-    inner['blocked-uri'] || inner.blockedURI || inner.blockedUri || 'inline'
+    redactSensitiveData(inner['blocked-uri'] || inner.blockedURI || inner.blockedUri || 'inline')
   ).slice(0, 500);
 
   const disposition = String(inner.disposition || 'report').toLowerCase().slice(0, 50);
-  const sample = String(inner['script-sample'] || inner.sample || '').slice(0, 250);
+  const sample = String(redactSensitiveData(inner['script-sample'] || inner.sample || '')).slice(0, 250);
   const resolvedRunId = runId || rawBody.runId || inner.runId || null;
 
   return {
@@ -358,7 +406,7 @@ function normalizeBrowserReport(payload = {}, runId = null) {
     disposition,
     sample,
     explanation: `Real browser CSP violation reported on ${documentUri}: directive "${violatedDirective}" blocked "${blockedUri}".`,
-    rawReport: rawBody,
+    rawReport: redactSensitiveData(rawBody),
     createdAt: new Date().toISOString(),
   };
 }
@@ -366,4 +414,5 @@ function normalizeBrowserReport(payload = {}, runId = null) {
 module.exports = {
   simulateViolations,
   normalizeBrowserReport,
+  validateBrowserReportPayload,
 };

@@ -3,12 +3,11 @@
 /**
  * Reporting, Workflow Run History, Side-by-Side Comparison & Export Router
  * Mounted at: /api/reports
- * Owner: Fasih Ur Rehman (Layer 1 & Reporting Routes)
  */
 
 const express = require('express');
 const repo = require('../repositories/repo');
-const { requireAuth, requireRole } = require('../middleware/security');
+const { requireAuth, requireRole, getClientIp } = require('../middleware/security');
 const {
   ROLES,
   ERROR_CODES,
@@ -123,11 +122,11 @@ function safeAudit(req, action, resource, outcome, details = {}) {
       action,
       resource,
       outcome,
-      ipAddress: req.ip || req.socket?.remoteAddress || '127.0.0.1',
+      ipAddress: getClientIp(req),
       details: redactSensitiveData(details),
     });
   } catch (_err) {
-    // Non-fatal in case audit helper throws
+    // Non-fatal if audit logging is unavailable
   }
 }
 

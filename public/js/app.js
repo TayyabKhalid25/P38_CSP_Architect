@@ -2,8 +2,7 @@
 
 /**
  * CSP Architect - Browser Security Header Workbench
- * Frontend Application Controller (Vanilla ES6+)
- * Owner: Fasih Ur Rehman (Layer 1 Browser Interface)
+ * Frontend Application Controller (ES6+)
  */
 
 (function () {
@@ -590,9 +589,9 @@
     for (const sink of dangerousSinks) {
       hRows.push(`
         <tr>
-          <td class="code-text">DOM Sink</td>
+          <td class="code-text">${escapeHtml(sink.location || 'DOM Sink')}</td>
           <td><span class="badge badge-danger">${escapeHtml(sink.sink || sink.type || 'DOM XSS Sink')}</span></td>
-          <td class="code-text">${escapeHtml(sink.preview || sink.evidence || String(sink))}</td>
+          <td class="code-text">${escapeHtml(sink.snippet || sink.preview || sink.evidence || JSON.stringify(sink))}</td>
         </tr>
       `);
     }
@@ -1229,7 +1228,7 @@
         : `${Math.round((passedCount / totalCount) * 100)}% (${passedCount}/${cases.length})`;
 
     $('eval-kpi-pass-rate').textContent = passRate;
-    $('eval-kpi-coverage').textContent = `${metrics.ruleCoveragePct ?? metrics.ruleCoverage ?? 100}%`;
+    $('eval-kpi-coverage').textContent = `${metrics.ruleCoveragePercent ?? metrics.ruleCoveragePct ?? metrics.ruleCoverage ?? 0}%`;
     $('eval-kpi-fpr').textContent = `${metrics.falsePositiveRatePct ?? metrics.falsePositiveRate ?? 0}%`;
     $('eval-kpi-fnr').textContent = `${metrics.falseNegativeRatePct ?? metrics.falseNegativeRate ?? 0}%`;
     $('eval-kpi-latency').textContent = `${metrics.meanLatencyMs ?? metrics.avgLatencyMs ?? ' - '} ms`;
@@ -1522,7 +1521,11 @@
 
   function renderAdminConfig(cfg) {
     const allowlist = Array.isArray(cfg.allowlist) ? cfg.allowlist.join(', ') : 'localhost, 127.0.0.1';
+    const allowedPorts = Array.isArray(cfg.allowedPorts) ? cfg.allowedPorts.join(', ') : '3000, 4000, 8080';
     $('admin-allowlist-input').value = allowlist;
+    if ($('admin-allowed-ports-input')) {
+      $('admin-allowed-ports-input').value = allowedPorts;
+    }
     $('admin-pass-threshold-input').value = String(cfg.passScoreThreshold ?? 75);
     $('admin-warning-threshold-input').value = String(cfg.criticalWarningThreshold ?? 50);
 
@@ -1574,6 +1577,10 @@
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
+    const allowedPorts = ($('admin-allowed-ports-input')?.value || '')
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0);
     const passScoreThreshold = Number($('admin-pass-threshold-input')?.value ?? 75);
     const criticalWarningThreshold = Number($('admin-warning-threshold-input')?.value ?? 50);
 
@@ -1601,6 +1608,7 @@
 
     return {
       allowlist,
+      allowedPorts,
       passScoreThreshold,
       criticalWarningThreshold,
       rules: baseRules,
@@ -1611,9 +1619,13 @@
     const draft = collectDraftAdminConfig();
     const enabledCount = Object.values(draft.rules).filter((r) => r.enabled !== false).length;
 
+    $('confirm-modal-title').textContent = 'Confirm System Policy Update';
+    $('confirm-modal-message').textContent =
+      'Are you sure you want to update the active security engine configuration? This change will be recorded in the append-only audit log and will immediately affect subsequent security posture evaluations.';
     $('confirm-modal-summary').textContent = JSON.stringify(
       {
         allowlist: draft.allowlist,
+        allowedPorts: draft.allowedPorts,
         passScoreThreshold: draft.passScoreThreshold,
         criticalWarningThreshold: draft.criticalWarningThreshold,
         enabledRulesCount: `${enabledCount} / ${Object.keys(draft.rules).length}`,
@@ -1634,6 +1646,26 @@
       await loadAuditLogs({ silent: true });
     };
 
+    $('confirm-modal').classList.remove('hidden');
+  }
+
+  function openAdminResetConfirmation() {
+    $('confirm-modal-title').textContent = 'Confirm Configuration Reset';
+    $('confirm-modal-message').textContent =
+      'Restore the host allowlist, allowed TCP ports, score thresholds, and all 10 security rules to factory defaults? This action will be recorded in the append-only audit log.';
+    $('confirm-modal-summary').textContent = JSON.stringify(
+      {
+        action: 'POST /api/admin/config/reset',
+        allowlist: ['localhost', '127.0.0.1'],
+        allowedPorts: [3000, 4000, 8080],
+        passScoreThreshold: 75,
+        criticalWarningThreshold: 50,
+      },
+      null,
+      2
+    );
+
+    state.pendingConfirmAction = resetAdminConfigToDefaults;
     $('confirm-modal').classList.remove('hidden');
   }
 
@@ -1832,7 +1864,7 @@
     // Tab 4: Admin & Audit Console
     $('admin-reload-config-btn')?.addEventListener('click', () => loadAdminConfig());
     $('admin-save-config-btn')?.addEventListener('click', openAdminSaveConfirmation);
-    $('admin-reset-config-btn')?.addEventListener('click', resetAdminConfigToDefaults);
+    $('admin-reset-config-btn')?.addEventListener('click', openAdminResetConfirmation);
 
     $('confirm-modal-cancel')?.addEventListener('click', () => {
       state.pendingConfirmAction = null;

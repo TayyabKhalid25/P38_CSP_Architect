@@ -3,7 +3,6 @@
 /**
  * Automated Security & Resilience Suite: T-final & Illustrative Working Example
  * Proposal 38 — CSP Architect: Browser Security Header Workbench
- * Owner: Tayyab Khalid (QA, Automation & Documentation Lead)
  */
 
 const { describe, it, before, after } = require('node:test');
@@ -252,7 +251,6 @@ describe('CSP Architect — T-final Security Controls, RBAC, Traceability & Pers
   });
 
   it('6. Admin Rule/Threshold Change Traceability & Illustrative Working Example: updates config, repeats run, compares runs, and exports sanitized artifacts', async () => {
-    // Step A: Admin updates passScoreThreshold to 99 and disables HDR-REFERRER-POLICY
     const currentConfig = repo.getSystemConfig();
     const updatedRules = {
       ...currentConfig.rules,
@@ -278,7 +276,6 @@ describe('CSP Architect — T-final Security Controls, RBAC, Traceability & Pers
     );
     assert.equal(adminUpdateRes.body.ok, true);
 
-    // Step B: Operator repeats the workflow run on /fixtures/t1-xss under the updated config
     const secondRunRes = await request(baseUrl)
       .post('/api/engine/run-pipeline')
       .set('Cookie', operatorAuth.cookieHeader)
@@ -289,7 +286,6 @@ describe('CSP Architect — T-final Security Controls, RBAC, Traceability & Pers
     postConfigRunId = secondRunRes.body.data.id || secondRunRes.body.data.runId;
     assert.ok(postConfigRunId);
 
-    // Step C: Compare both runs side-by-side via GET /api/reports/compare
     const compareRes = await request(baseUrl)
       .get(
         `/api/reports/compare?runA=${baselineRunId}&runB=${postConfigRunId}&runId1=${baselineRunId}&runId2=${postConfigRunId}`
@@ -304,7 +300,6 @@ describe('CSP Architect — T-final Security Controls, RBAC, Traceability & Pers
     assert.equal(compareRes.body.ok, true);
     assert.ok(compareRes.body.data, 'Comparison data must be returned');
 
-    // Step D: Operator exports Raw HTTP Header Block (.txt) and Sanitized JSON Report (.json) (FR-6)
     const exportHeadersRes = await request(baseUrl)
       .get(`/api/reports/runs/${postConfigRunId}/export-headers`)
       .set('Cookie', operatorAuth.cookieHeader);
@@ -334,7 +329,6 @@ describe('CSP Architect — T-final Security Controls, RBAC, Traceability & Pers
       'Exported JSON report must never contain sensitive credentials'
     );
 
-    // Step E: Admin inspects append-only audit logs via GET /api/audit/logs
     const auditRes = await request(baseUrl)
       .get('/api/audit/logs?limit=50')
       .set('Cookie', adminAuth.cookieHeader);
@@ -405,5 +399,24 @@ describe('CSP Architect — T-final Security Controls, RBAC, Traceability & Pers
       statuses.includes(429),
       `Expected rapid burst of login requests to trigger HTTP 429, got statuses: ${statuses.join(',')}`
     );
+  });
+
+  it('9. Self-CSP & Cookie Hardening: serves workbench Content-Security-Policy, sets SameSite=Strict cookie, and omits raw sessionToken from login JSON', async () => {
+    const healthRes = await request(baseUrl).get('/api/health');
+    assert.equal(healthRes.status, 200);
+    const cspHeader = healthRes.headers['content-security-policy'] || '';
+    assert.ok(cspHeader.includes("default-src 'self'"), 'Workbench must serve self-protecting CSP header');
+    assert.ok(cspHeader.includes("object-src 'none'"), 'Workbench CSP must enforce object-src none');
+    assert.equal(healthRes.headers['x-content-type-options'], 'nosniff');
+
+    const loginRes = await request(baseUrl)
+      .post('/api/auth/login')
+      .send({ username: 'viewer', password: 'Viewer@CSP2026!' })
+      .set('Content-Type', 'application/json');
+    assert.equal(loginRes.status, 200);
+    assert.equal(loginRes.body.data.sessionToken, undefined, 'Raw sessionToken must not be exposed in JSON body');
+    const setCookies = (loginRes.headers['set-cookie'] || []).join('; ');
+    assert.ok(/HttpOnly/i.test(setCookies), 'Session cookie must set HttpOnly');
+    assert.ok(/SameSite=Strict/i.test(setCookies), 'Session cookie must set SameSite=Strict');
   });
 });

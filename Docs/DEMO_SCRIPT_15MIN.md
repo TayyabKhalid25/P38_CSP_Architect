@@ -1,86 +1,48 @@
-# 15-Minute Classroom Live Demonstration Script
+# 15-Minute Live Demonstration Script
 
-**Project:** Proposal 38 - CSP Architect: Browser Security Header Workbench  
-**Course / Group:** Class 3, Group 6 | **Total Duration:** 12-15 Minutes  
+**Project:** Proposal 38 — CSP Architect: Browser Security Header Workbench  
+**Course / Group:** Class 3, Group 6 | **Duration:** 12–15 Minutes  
 **Presenters:** Tayyab Khalid, Abdul Nafay Khan Burki, Muhammad Ibrahim Alam, Fasih Ur Rehman
 
 ---
 
-## Pre-Demo Checklist (Before Stepping to the Podium)
+## Pre-Demo Setup
 
-1. Open a terminal in the project root and start the server:
-   ```bash
-   npm start
-   ```
-2. Open a browser to `http://localhost:3000`.
-3. Keep a second terminal tab ready to run `npm test` and `npm run eval`.
+1. Run `npm start` in the repository root and open `http://localhost:3000`.
+2. Keep a second terminal ready for `npm test` and `npm run eval`.
 
 ---
 
-## Part 1: Architecture, Manual Authentication & Normal Baseline (0:00 - 3:00)
+## Part 1: Manual Login & Baseline Control (0:00 – 3:00)
 
-1. **Show the Login Screen (`0:00 - 1:00`):**
-   - Point out that the login screen contains **no hardcoded demo credentials or auto-fill buttons** to enforce realistic authentication hygiene.
-   - Manually sign in as **Security Operator**:
-     - **Username:** `operator`
-     - **Password:** `Operator@CSP2026!`
-2. **Run Normal Baseline (`/fixtures/normal-safe`) (`1:00 - 3:00`):**
-   - Select **`/fixtures/normal-safe`** from the Target Preset dropdown and click **"Run Full 6-Stage Pipeline"**.
-   - Highlight the **Before Score (`100/100`, Grade `A`, `PASS`)**, **0 Critical Warnings**, and **10/10 Passed Rules** in Stage 2 (`FR-2`), proving **0% False Positives** on a properly hardened application.
+1. Show that the login screen (`01_login_screen.png`) displays no hardcoded credentials or auto-fill buttons.
+2. Sign in manually as `operator` (`Operator@CSP2026!`).
+3. Select `/fixtures/normal-safe` and click **Run Full 6-Stage Pipeline**.
+   - Highlight Before Score `100/100` (`A`, `PASS`), `0` critical warnings, and `10/10` passed rules (`0%` false positives).
 
----
+## Part 2: 6-Stage Pipeline & Adverse Fixtures `T1`–`T6` (3:00 – 8:00)
 
-## Part 2: Core 6-Stage Workflow & Adverse Cases `T1`-`T6` (3:00 - 8:00)
+1. Run `/fixtures/t1-xss`:
+   - **Stage 1 (`FR-1`):** Shows extracted `eval()`, `document.write()`, `innerHTML`, `location.hash`, and inline `onerror`.
+   - **Stage 2 (`FR-2`):** Shows `HDR-CSP-PRESENT` (`CRITICAL`) and companion header failures.
+   - **Stage 3 (`FR-3`):** Synthesizes least-privilege `default-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none'` and companion headers (`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`).
+   - **Stage 4 (`FR-4`):** Displays simulated blocks, then launch the **Live Browser CSP Sandbox** (`/fixtures/sandbox-frame`) to send a real browser W3C `csp-report` to `/api/engine/csp-report`.
+   - **Stage 5 (`FR-5`):** Shows score rising from `0/100` (`F`, `FAIL`) to `100/100` (`A`, `PASS`).
+   - **Stage 6 (`FR-6`):** Download the `.txt` Raw HTTP Header Block and `.json` Sanitized Evidence Report.
+2. Run `/fixtures/t2-inline` to show computed `'sha256-...'` script/style hashes while `onclick` is flagged as `script-src-attr`. Toggle a Stage 3 option (e.g., `allowFramingSelf` or `nonce` mode) to show live recalculation across Stages 4–6.
+3. Run `https://evil.example.com/attack` (or `http://localhost:6379/redis-probe`) to demonstrate immediate pre-fetch `403 ERR_ALLOWLIST_DENIED` blocking (`T6`).
 
-1. **Demonstrate `T1` (`/fixtures/t1-xss` - Missing CSP, DOM XSS & `eval()`) (`3:00 - 5:00`):**
-   - Select **`/fixtures/t1-xss`** and click **"Run Full 6-Stage Pipeline"**.
-   - Walk through each stage panel:
-     - **Stage 1 (`FR-1` Crawler):** Shows extracted `eval()`, `document.write`, and inline `onerror="alert(1)"`.
-     - **Stage 2 (`FR-2` Header Analysis):** Flags `HDR-CSP-PRESENT` (`CRITICAL`) and missing companion headers.
-     - **Stage 3 (`FR-3` CSP Builder):** Synthesizes `default-src 'self'; script-src 'self'; object-src 'none'; frame-ancestors 'none'` plus companion headers (`X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`).
-     - **Stage 4 (`FR-4` Violation Collector):** Lists simulated violations blocking the inline `onerror` and `eval()` payloads, then click **"Trigger Live Browser Sandbox Violation"** to fire a real W3C `csp-report` POST from the browser iframe!
-     - **Stage 5 (`FR-5` Before/After Score):** Shows posture jumping from **`7/100` (`F`, `FAIL`)** to **`95/100` (`A`, `PASS`)**.
-     - **Stage 6 (`FR-6` Export):** Click **"Download Raw HTTP Headers (`.txt`)"** and **"Download Sanitized JSON Report (`.json`)"**.
-2. **Demonstrate `T2` Inline SHA-256 Hashing & Interactive Re-Run (`5:00 - 6:30`):**
-   - Select **`/fixtures/t2-inline`** and run the pipeline.
-   - Show the computed `'sha256-...'` hashes for legitimate inline `<script>` and `<style>` blocks while `onclick` is flagged as a `script-src-attr` violation.
-   - Toggle policy options in Stage 3 (`allowFramingSelf` or hash mode) and click **"Re-run Stage"** to show interactive policy tuning.
-3. **Demonstrate `T6` Allowlist & SSRF Rejection (`6:30 - 8:00`):**
-   - Select or enter `https://evil.example.com/attack` (or `http://169.254.169.254/latest/meta-data`) and click **"Run Full 6-Stage Pipeline"**.
-   - Show the immediate **`403 ERR_ALLOWLIST_DENIED`** banner - blocked prior to any network request.
+## Part 3: Viewer RBAC Denial, Admin Change & Comparison (8:00 – 12:00)
 
----
+*(Matches the specification's Illustrative Working Example)*
 
-## Part 3: RBAC Denial (`viewer`), Admin Policy Change & Run Comparison (8:00 - 12:00)
+1. Sign out and sign in as `viewer` (`Viewer@CSP2026!`).
+2. Open **History & Run Comparison** (`200 OK` read access), then attempt to run the pipeline or download an export to trigger `403 ERR_AUTH_FORBIDDEN`.
+3. Sign out and sign in as `admin` (`Admin@CSP2026!`).
+4. Open **Admin & Audit Console**, raise `passScoreThreshold` to `90` and disable `HDR-REFERRER-POLICY`, confirm in the modal, and re-run `/fixtures/t1-xss`.
+5. Compare the pre-change run (`Run A`) and post-change run (`Run B`) side-by-side in **History & Run Comparison**, then inspect **Append-Only Security Audit Log** filtered by `DENIED` and `SUCCESS`.
 
-*(Matches the exact "Illustrative Working Example" from the project specification)*
+## Part 4: Automated Evaluation & CLI Verification (12:00 – 15:00)
 
-1. **Restricted `viewer` Role Verification (`8:00 - 9:30`):**
-   - Log out and sign in as **Restricted Viewer**:
-     - **Username:** `viewer`
-     - **Password:** `Viewer@CSP2026!`
-   - Open **Run History** - confirm `viewer` can read past runs (`200 OK`).
-   - Attempt to run a pipeline or download a JSON/Header export - point out the **`403 ERR_AUTH_FORBIDDEN`** denial message and explain that the attempt was just recorded in the append-only audit trail.
-2. **Admin Rule/Threshold Update & Side-by-Side Comparison (`9:30 - 12:00`):**
-   - Log out and sign in as **Administrator**:
-     - **Username:** `admin`
-     - **Password:** `Admin@CSP2026!`
-   - Open the **Admin & Audit Console** tab.
-   - Change `passScoreThreshold` from `75` to `98` (or toggle a rule) and click **"Save Configuration"**.
-   - Return to the **6-Stage Workbench**, re-run `/fixtures/t4-clickjacking` (or `/fixtures/t1-xss`), then open **Run History & Comparison**, select the pre-change run (`Run A`) and post-change run (`Run B`), and click **"Compare Selected Runs"** to display the side-by-side policy and threshold diff.
-   - Switch to the **Audit Log Viewer** in the Admin Console and filter by `DENIED` and `SUCCESS` to show the `ALLOWLIST_DENIED`, viewer `ERR_AUTH_FORBIDDEN`, `ADMIN_CONFIG_UPDATE`, and `PIPELINE_RUN` audit entries.
-
----
-
-## Part 4: Automated One-Click Evaluation & CLI Verification (12:00 - 15:00)
-
-1. **In-Browser Evaluation Suite (`12:00 - 13:00`):**
-   - Click the **Evaluation & Metrics (`T1`-`T6`)** tab and click **"Run Full Evaluation Suite"**.
-   - Show the live badge metrics: **100% Rule Coverage, 0% False Positive Rate, 0% False Negative Rate**, and per-case latency.
-2. **Terminal Automated Test & CLI Benchmark (`13:00 - 15:00`):**
-   - Switch to the terminal and run:
-     ```bash
-     npm run eval
-     npm test
-     ```
-   - Conclude by showing all automated `node:test` suites (`evaluation_t1_t6.test.js` and `security_t_final.test.js`, including SQLite restart persistence and rate limiting) passing with zero errors.
+1. Open **Evaluation & Metrics Suite (T1 – T6)** and click **Run Mandatory Evaluation Suite (T1–T6)** to display `100%` Pass Rate, `100%` Rule Coverage, `0%` FPR, `0%` FNR, and per-case latency.
+2. Run `npm run eval` and `npm test` in the terminal to verify all 19 automated tests pass.

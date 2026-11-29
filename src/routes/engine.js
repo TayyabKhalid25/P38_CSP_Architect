@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Layer 2/3 Bridge: Dedicated Security Engine Express Router (`/api/engine`)
+ * Dedicated Security Engine Express Router (`/api/engine`)
  * Exposes individual stage execution routes (`FR-1` through `FR-6`), the full
  * 6-stage pipeline orchestrator, the mandatory `T1`-`T6` evaluation suite runner,
  * and the W3C browser `csp-report` telemetry collector.
@@ -15,6 +15,7 @@ const {
   requireRole,
   verifyCsrf,
   createRateLimiter,
+  getClientIp,
 } = require('../middleware/security');
 const {
   ENGINE_VERSION,
@@ -39,15 +40,21 @@ const cspReportRateLimiter = createRateLimiter({
   keyPrefix: 'csp-report',
 });
 
+const LOCAL_HOST_HEADER_REGEX = /^(localhost|127\.0\.0\.1)(:\d{1,5})?$/i;
+
 /**
  * Resolves the local server baseUrl from the incoming Express request.
  * @param {import('express').Request} req
  * @returns {string}
  */
 function getRequestBaseUrl(req) {
-  const protocol = req.protocol || 'http';
-  const host = req.get('host') || 'localhost:3000';
-  return `${protocol}://${host}`;
+  const protocol = req.protocol === 'https' ? 'https' : 'http';
+  const rawHost = req.get('host') || '';
+  if (LOCAL_HOST_HEADER_REGEX.test(rawHost)) {
+    return `${protocol}://${rawHost}`;
+  }
+  const localPort = req.socket?.localPort || 3000;
+  return `${protocol}://127.0.0.1:${localPort}`;
 }
 
 /**
@@ -70,7 +77,7 @@ function logAudit(req, action, resource, outcome, details = {}) {
   try {
     const actorUsername = (req.user && req.user.username) || 'anonymous';
     const actorRole = (req.user && req.user.role) || 'anonymous';
-    const ipAddress = req.ip || (req.socket && req.socket.remoteAddress) || '127.0.0.1';
+    const ipAddress = getClientIp(req);
     repo.appendAuditLog({
       actorUsername,
       actorRole,
@@ -227,7 +234,8 @@ router.post('/build-csp', ...operatorGuards, async (req, res, next) => {
 router.post('/collect-violations', ...operatorGuards, async (req, res, next) => {
   const systemConfig = loadActiveSystemConfig();
   const baseUrl = getRequestBaseUrl(req);
-  const { crawlResult, cspBuild, targetUrl, builderOptions, runId } = req.body || {};
+  const { crawlResult, cspBuild, targetUrl, builderOptions, options, runId } = req.body || {};
+  const resolvedOptions = builderOptions || options || {};
 
   try {
     let resolvedCrawl = crawlResult;
@@ -247,7 +255,7 @@ router.post('/collect-violations', ...operatorGuards, async (req, res, next) => 
       engine.buildCsp(
         resolvedCrawl,
         engine.analyzeHeaders(resolvedCrawl, systemConfig),
-        builderOptions || {},
+        resolvedOptions,
         systemConfig
       );
 
@@ -306,7 +314,9 @@ router.post('/score', ...operatorGuards, async (req, res, next) => {
     violationAnalysis,
     targetUrl,
     builderOptions,
+    options,
   } = req.body || {};
+  const resolvedOptions = builderOptions || options || {};
 
   try {
     let resolvedCrawl = crawlResult;
@@ -328,7 +338,7 @@ router.post('/score', ...operatorGuards, async (req, res, next) => {
       engine.buildCsp(
         resolvedCrawl,
         resolvedHeaderAnalysis,
-        builderOptions || {},
+        resolvedOptions,
         systemConfig
       );
     const resolvedViolations =
@@ -379,7 +389,9 @@ router.post('/export', ...operatorGuards, async (req, res, next) => {
     scoreComparison,
     targetUrl,
     builderOptions,
+    options,
   } = req.body || {};
+  const resolvedOptions = builderOptions || options || {};
 
   try {
     let resolvedCrawl = crawlResult;
@@ -399,7 +411,7 @@ router.post('/export', ...operatorGuards, async (req, res, next) => {
     const resolvedCsp =
       cspBuild ||
       (resolvedCrawl
-        ? engine.buildCsp(resolvedCrawl, resolvedHeader, builderOptions || {}, systemConfig)
+        ? engine.buildCsp(resolvedCrawl, resolvedHeader, resolvedOptions, systemConfig)
         : {});
     const resolvedViolations =
       violationAnalysis ||
@@ -452,7 +464,8 @@ router.post('/export', ...operatorGuards, async (req, res, next) => {
 router.post('/run-pipeline', ...operatorGuards, async (req, res, next) => {
   const systemConfig = loadActiveSystemConfig();
   const baseUrl = getRequestBaseUrl(req);
-  const { targetUrl, rawHtml, rawHeaders, builderOptions } = req.body || {};
+  const { targetUrl, rawHtml, rawHeaders, builderOptions, options } = req.body || {};
+  const resolvedOptions = builderOptions || options || {};
   const runId = crypto.randomUUID();
   const startTime = performance.now();
 
@@ -463,7 +476,7 @@ router.post('/run-pipeline', ...operatorGuards, async (req, res, next) => {
         targetUrl,
         rawHtml,
         rawHeaders,
-        builderOptions,
+        builderOptions: resolvedOptions,
         baseUrl,
       },
       systemConfig

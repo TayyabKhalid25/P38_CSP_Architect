@@ -32,7 +32,13 @@ function scoreToGrade(score) {
  * @param {number} passThreshold
  * @returns {{ score: number, grade: string, status: string, breakdown: object[], riskPenalties: object[] }}
  */
-function computePostureScore(analysis, crawlResult, isHardenedAfter, passThreshold) {
+function computePostureScore(
+  analysis,
+  crawlResult,
+  isHardenedAfter,
+  passThreshold,
+  criticalWarningThreshold = DEFAULT_SYSTEM_CONFIG.criticalWarningThreshold
+) {
   const findings = Array.isArray(analysis && analysis.findings) ? analysis.findings : [];
   const totalPossibleWeight = findings.reduce((acc, f) => acc + (Number(f.weight) || 0), 0);
   const earnedWeight = findings.reduce(
@@ -134,11 +140,13 @@ function computePostureScore(analysis, crawlResult, isHardenedAfter, passThresho
   const finalScore = Math.max(0, Math.min(100, normalizedBaseScore));
   const grade = scoreToGrade(finalScore);
   const status = finalScore >= passThreshold ? 'PASS' : 'FAIL';
+  const criticalWarning = finalScore < criticalWarningThreshold;
 
   return {
     score: finalScore,
     grade,
     status,
+    criticalWarning,
     earnedWeight,
     totalPossibleWeight,
     breakdown,
@@ -169,6 +177,10 @@ function calculateBeforeAfterScore(
     typeof config.passScoreThreshold === 'number'
       ? config.passScoreThreshold
       : DEFAULT_SYSTEM_CONFIG.passScoreThreshold;
+  const criticalWarningThreshold =
+    typeof config.criticalWarningThreshold === 'number'
+      ? config.criticalWarningThreshold
+      : DEFAULT_SYSTEM_CONFIG.criticalWarningThreshold;
 
   const beforeAnalysis =
     headerAnalysis && Array.isArray(headerAnalysis.findings)
@@ -193,8 +205,20 @@ function calculateBeforeAfterScore(
 
   const afterAnalysis = analyzeHeaders({ rawHeaders: synthesizedHeaders }, config);
 
-  const before = computePostureScore(beforeAnalysis, crawlResult, false, passThreshold);
-  const after = computePostureScore(afterAnalysis, crawlResult, true, passThreshold);
+  const before = computePostureScore(
+    beforeAnalysis,
+    crawlResult,
+    false,
+    passThreshold,
+    criticalWarningThreshold
+  );
+  const after = computePostureScore(
+    afterAnalysis,
+    crawlResult,
+    true,
+    passThreshold,
+    criticalWarningThreshold
+  );
   const delta = after.score - before.score;
 
   const mitigatedViolations =
@@ -211,6 +235,7 @@ function calculateBeforeAfterScore(
     stage: 'FR-5_BEFORE_AFTER_SCORE',
     status: 'COMPLETED',
     passThreshold,
+    criticalWarningThreshold,
     before,
     after,
     delta,
@@ -218,8 +243,12 @@ function calculateBeforeAfterScore(
     evidence: [
       {
         code: 'SCORE-BEFORE',
-        severity: before.status === 'PASS' ? 'INFO' : 'HIGH',
-        message: `Baseline posture score: ${before.score}/100 (Grade ${before.grade}, ${before.status}) against threshold ${passThreshold}.`,
+        severity: before.criticalWarning
+          ? 'CRITICAL'
+          : before.status === 'PASS'
+            ? 'INFO'
+            : 'HIGH',
+        message: `Baseline posture score: ${before.score}/100 (Grade ${before.grade}, ${before.status}) against pass threshold ${passThreshold} and critical threshold ${criticalWarningThreshold}.`,
       },
       {
         code: 'SCORE-AFTER',

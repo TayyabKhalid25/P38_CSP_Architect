@@ -1,6 +1,6 @@
 /* ==========================================================================
    CSP Architect - Browser Security Header Workbench
-   Girly Pink, Purple & Dark Purple Cybersecurity Theme (Proposal 38)
+   Application Stylesheet (Proposal 38)
    ========================================================================== */
 
 :root {
@@ -18,13 +18,13 @@
   --text-secondary: #f0abfc;
   --text-muted: #c084fc;
 
-  /* Girlish Primary Pinks */
+  /* Primary Rose Accents */
   --accent-pink: #f472b6;
   --accent-pink-hover: #ec4899;
   --accent-pink-soft: rgba(244, 114, 182, 0.18);
   --accent-pink-glow: 0 0 16px rgba(244, 114, 182, 0.35);
 
-  /* Girlish Radiant Purples */
+  /* Violet Accents */
   --accent-purple: #c084fc;
   --accent-purple-hover: #a855f7;
   --accent-purple-soft: rgba(192, 132, 252, 0.18);
@@ -82,7 +82,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Custom Girly Scrollbars */
+/* Custom Scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -730,7 +730,7 @@ a:focus-visible {
   cursor: not-allowed;
 }
 
-/* Girlish Radiant Pink-Purple Primary Button */
+/* Primary Action Button */
 .btn-primary {
   background: linear-gradient(135deg, #ec4899 0%, #c084fc 100%);
   color: #ffffff;
@@ -1235,7 +1235,12 @@ a:focus-visible {
   }
 }
 
-.admin-settings-grid,
+.admin-settings-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1.2fr 0.9fr 0.9fr;
+  gap: 16px;
+}
+
 .audit-filters-grid {
   display: grid;
   grid-template-columns: 1.5fr 1fr 1fr;

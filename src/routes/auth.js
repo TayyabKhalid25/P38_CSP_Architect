@@ -89,7 +89,8 @@ router.post('/login', loginRateLimiter, (req, res, next) => {
 
     res.cookie('csp_session', rawSessionToken, {
       httpOnly: true,
-      sameSite: 'lax',
+      sameSite: 'strict',
+      secure: process.env.NODE_ENV === 'production',
       path: '/',
       maxAge: ttlMs,
     });
@@ -113,7 +114,6 @@ router.post('/login', loginRateLimiter, (req, res, next) => {
           role: user.role,
         },
         csrfToken,
-        sessionToken: rawSessionToken,
       },
     });
   } catch (err) {

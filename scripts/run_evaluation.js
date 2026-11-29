@@ -3,10 +3,9 @@
 /**
  * Standalone CLI Evaluation Benchmark Runner (`npm run eval`)
  * Proposal 38 — CSP Architect: Browser Security Header Workbench
- * Owner: Tayyab Khalid (QA, Automation & Documentation Lead)
  *
  * Executes the complete evaluation suite across the normal baseline and T1–T6 fixtures,
- * outputting an instructor-grade table with Input, Expected Result, Actual Result,
+ * outputting a structured table with Input, Expected Result, Actual Result,
  * Evidence, Decision Latency (ms), Pass/Fail, Rule Coverage (%), False Positive Rate,
  * and False Negative Rate.
  */

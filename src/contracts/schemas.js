@@ -131,7 +131,7 @@ const DEFAULT_SYSTEM_CONFIG = Object.freeze({
   rules: DEFAULT_RULES,
 });
 
-const SENSITIVE_KEYS_REGEX = /(password|pass|secret|token|authorization|cookie|set-cookie|session|api[-_]?key|csrf)/i;
+const SENSITIVE_KEYS_REGEX = /(password|passphrase|passcode|^pass$|secret|token|authorization|cookie|set-cookie|session|api[-_]?key|csrf)/i;
 
 /**
  * Recursively redacts sensitive keys or bearer/cookie tokens from any object before logging or exporting.
